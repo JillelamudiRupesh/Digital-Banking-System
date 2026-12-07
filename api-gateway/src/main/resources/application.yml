@@ -1,0 +1,61 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  data:
+    redis:
+      host: localhost
+      port: 6379
+  cloud:
+    gateway:
+      # CORS lives here only (the demo page calls the gateway). Do not repeat it in the downstream
+      # services or the browser sees duplicate Access-Control headers.
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+      routes:
+        - id: account-service
+          uri: http://localhost:8081
+          predicates:
+            # Public endpoints only. deduct / credit / block are INTERNAL (called by other services directly on
+            # port 8081 or via Kafka) and are deliberately NOT routed, so nobody can move money from outside.
+            - Path=/api/v1/accounts,/api/v1/accounts/*,/api/v1/accounts/*/balance
+          filters:
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@ipKeyResolver}"
+                redis-rate-limiter.replenishRate: 10   # requests per second
+                redis-rate-limiter.burstCapacity: 20
+
+        - id: transaction-service
+          uri: http://localhost:8082
+          predicates:
+            - Path=/api/v1/transactions/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@ipKeyResolver}"
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+
+        - id: payment-service
+          uri: http://localhost:8083
+          predicates:
+            - Path=/api/v1/payments/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@ipKeyResolver}"
+                redis-rate-limiter.replenishRate: 5    # stricter for payments
+                redis-rate-limiter.burstCapacity: 10
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway

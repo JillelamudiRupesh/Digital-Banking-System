@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: payment-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/payment_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+
+# Never commit real keys. Export them before starting the service:
+#   export RAZORPAY_KEY_ID=rzp_test_xxxxxxxx
+#   export RAZORPAY_KEY_SECRET=xxxxxxxx
+#   export RAZORPAY_WEBHOOK_SECRET=some-long-random-string
+razorpay:
+  key-id: ${RAZORPAY_KEY_ID:rzp_test_replace_me}
+  key-secret: ${RAZORPAY_KEY_SECRET:replace_me}
+  webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:replace_me}
+
+payment:
+  currency: INR   # Razorpay test accounts are INR by default; other currencies must be enabled in the dashboard
+
+server:
+  port: 8083
+  error:
+    include-message: always
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

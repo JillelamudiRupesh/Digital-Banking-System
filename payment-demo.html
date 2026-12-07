@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Banking payment demo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 420px; margin: 3rem auto; padding: 0 1rem; }
+    label { display: block; margin-top: 1rem; font-size: .9rem; }
+    input, button { width: 100%; padding: .6rem; margin-top: .3rem; box-sizing: border-box; font-size: 1rem; }
+    button { margin-top: 1.4rem; cursor: pointer; }
+    #out { margin-top: 1.2rem; white-space: pre-wrap; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <h2>External payment (Razorpay test mode)</h2>
+
+  <label>Account number
+    <input id="account" placeholder="12-digit account number">
+  </label>
+  <label>Amount
+    <input id="amount" type="number" min="1" step="0.01" value="10">
+  </label>
+  <button id="pay">Pay now</button>
+  <div id="out"></div>
+
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script>
+    const GATEWAY = "http://localhost:8080";   // all calls go through the API gateway
+    const out = document.getElementById("out");
+    const show = (m) => { out.textContent = m; };
+
+    document.getElementById("pay").addEventListener("click", async () => {
+      const accountNumber = document.getElementById("account").value.trim();
+      const amount = parseFloat(document.getElementById("amount").value);
+      if (!accountNumber || !(amount > 0)) { show("Enter an account number and a positive amount."); return; }
+
+      show("Creating payment order...");
+      let order;
+      try {
+        const res = await fetch(GATEWAY + "/api/v1/payments/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountNumber, amount, description: "Demo payment" })
+        });
+        if (!res.ok) { show("Order creation failed: " + res.status + " " + (await res.text())); return; }
+        order = await res.json();
+      } catch (e) { show("Could not reach the gateway: " + e.message); return; }
+
+      const rzp = new Razorpay({
+        key: order.razorpayKeyId,
+        amount: Math.round(order.amount * 100),   // smallest currency unit
+        currency: order.currency,
+        name: "Digital Banking System",
+        description: "Demo payment",
+        order_id: order.razorpayOrderId,
+        handler: (r) => show("Payment submitted.\nRazorpay payment id: " + r.razorpay_payment_id
+          + "\nThe final status arrives through the webhook (needs a public HTTPS URL)."),
+        modal: { ondismiss: () => show("Checkout closed.") }
+      });
+      rzp.on("payment.failed", (r) => show("Payment failed: " + r.error.description));
+      rzp.open();
+    });
+  </script>
+</body>
+</html>
